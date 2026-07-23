@@ -1,0 +1,230 @@
+Up until now, we've been building RTP packets inside Python's memory. They existed only inside our program.
+
+Now we'll send them through the operating system just like real applications such as Zoom, Microsoft Teams, IP cameras, and VoIP phones do.
+
+Before we write any code...
+
+I want to explain what is about to happen inside your computer.
+
+When you run the sender, this is what will happen:
+
+                     YOUR PYTHON PROGRAM
+
+                  spongebob_rtp_sender.py
+                           │
+                           │
+                           ▼
+                 Creates an RTP Packet
+                           │
+                           ▼
+                  UDP Socket (Python)
+                           │
+                           ▼
+                Linux Networking Stack
+                           │
+                           ▼
+                    IP (127.0.0.1)
+                           │
+                           ▼
+                   Loopback Interface
+                          (lo)
+                           │
+                           ▼
+               spongebob_rtp_receiver.py
+
+Notice something interesting.
+
+We are not using Wi-Fi yet.
+
+We're using something called the Loopback Interface.
+
+What is the Loopback Interface?
+
+Every computer has a "pretend network cable" connected back to itself.
+
+Imagine standing in front of a mirror.
+
+When you throw a ball,
+
+You
+ │
+ ▼
+Mirror
+ │
+ ▼
+Back to You
+
+The ball never leaves the room.
+
+That is exactly what the loopback interface does.
+
+The address is:
+
+127.0.0.1
+
+or
+
+localhost
+
+Both mean:
+
+"Send this packet back to this same computer."
+
+Why are we doing this first?
+
+Because we want to remove as many variables as possible.
+
+If we immediately used Wi-Fi, then we'd have to think about:
+
+the router,
+radio interference,
+firewalls,
+IP addresses,
+and wireless encryption.
+
+By starting with the loopback interface, we can focus on understanding RTP.
+
+Once it works locally, sending it over Wi-Fi is almost the same.
+
+Our two programs
+
+We'll create:
+
+spongebob_rtp_sender.py
+
+and
+
+spongebob_rtp_receiver.py
+
+Think of them as two people.
+
+Sender
+   │
+   │ RTP Packets
+   ▼
+Receiver
+The receiver comes first
+
+Always start the receiver before the sender.
+
+Otherwise the sender might transmit packets before anyone is listening.
+
+Think of making a phone call.
+
+You don't start talking before the other person picks up the phone.
+Notice one important line
+packet, address = receiver.recvfrom(2048)
+
+This line literally says:
+
+"Linux, wait here until someone sends me a UDP packet."
+
+When a packet arrives,
+
+Python receives two things:
+
+packet
+
+which contains
+
+80 1A 00 01 ...
+
+and
+
+address
+
+which tells us
+
+who sent it.
+
+Then this line
+rtp_header = packet[:12]
+
+means
+
+Take
+
+Byte 0
+
+↓
+
+Byte 11
+
+Exactly what we built yesterday.
+
+Then
+
+jpeg_payload = packet[12:]
+
+means
+
+Take everything after byte 11.
+
+That should begin with
+
+FF D8 FF E0...
+
+Exactly like our original JPEG.
+
+Your first mission
+
+For now, do not create the sender yet.
+
+Create only:
+
+spongebob_rtp_receiver.py
+
+Run it:
+
+python3 spongebob_rtp_receiver.py
+
+You should see something like:
+
+============================================================
+SPONGEBOB RTP RECEIVER
+============================================================
+
+Listening on 127.0.0.1:5004
+
+It will then appear to "freeze."
+
+That is not a problem.
+
+It is patiently waiting for RTP packets, just like a receptionist waiting for visitors to arrive.
+
+Why we're stopping here before writing the sender
+
+Although I could give you both programs at once, I want you to observe an important networking principle: communication requires both ends.
+
+When you run the receiver first and see it waiting, you'll experience that a socket can block, waiting for incoming data. 
+Then, in the next step, when we start the sender in a second terminal, you'll see the receiver immediately come to life as packets arrive. 
+That cause-and-effect relationship is much easier to understand when you witness it in two separate programs rather than treating them as one piece of code.
+Listening on 127.0.0.1:5004
+
+The fact that it appears to "hang" is actually good news. It means Linux has put the program to sleep until a UDP packet arrives.
+
+Now we'll write the sender that wakes it up.
+
+Before we begin
+
+I want to make one improvement over our earlier code.
+
+Remember when we built one RTP packet?
+
+Now we're going to build 110 RTP packets.
+
+Each packet must have:
+
+Field	Packet 1	Packet 2	Packet 3
+Version	2	2	2
+Payload Type	26	26	26
+Sequence Number	1	2	3
+Timestamp	1000	1000	1000
+SSRC	12345	12345	12345
+
+Notice something:
+
+Only the Sequence Number changes.
+
+Everything else stays the same because all 110 packets belong to the same SpongeBob image.
+

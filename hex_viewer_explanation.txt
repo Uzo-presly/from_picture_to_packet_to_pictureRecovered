@@ -1,0 +1,837 @@
+Then comes something beautiful
+
+You saw
+
+4A 46 49 46
+
+Let's translate those hexadecimal values into ASCII.
+
+Hex	ASCII
+4A	J
+46	F
+49	I
+46	F
+
+That spells
+
+JFIF
+
+Did you notice?
+
+Your JPEG literally contains the word
+
+JFIF
+
+inside it.
+
+This tells software
+
+"I'm stored in the JPEG File Interchange Format."
+
+This is one of those magical moments where you realize that a binary file isn't random noise—it often contains recognizable structure and even readable text.
+
+Then something unexpected appears
+
+Your output continues with
+
+FF E2
+
+This is different from many simple JPEG examples.
+
+Why?
+
+Because your phone (or the software that created the image) embedded an ICC color profile.
+
+Let's look:
+
+FF E2
+
+APP2 marker.
+
+Immediately after comes
+
+49 43 43 5F 50 52 4F 46
+
+Let's decode that.
+
+Hex	ASCII
+49	I
+43	C
+43	C
+5F	_
+50	P
+52	R
+4F	O
+46	F
+
+That spells
+
+ICC_PROF
+
+which stands for
+
+ICC Profile
+
+An ICC profile describes how colors should be interpreted so that the image looks consistent across different screens and printers.
+
+This is perfectly normal.
+
+Now let's jump to the very end
+
+Your last bytes are
+
+...
+
+8D 81
+
+FF D9
+
+Those last two bytes are
+
+FF D9
+
+called
+
+EOI
+
+↓
+
+End Of Image
+
+Imagine a book ending with
+
+THE END
+
+instead of simply stopping.
+
+That's what
+
+FF D9
+
+does.
+
+It tells every JPEG decoder
+
+"There are no more image bytes after this."
+
+Something very important
+
+Suppose our RTP project loses one packet.
+
+Instead of receiving
+
+...
+
+8D 81
+
+FF D9
+
+we receive
+
+...
+
+8D 81
+
+The decoder says
+
+"Wait...
+
+I never found
+
+FF D9."
+
+That immediately tells us
+
+the image is incomplete.
+
+So those two bytes become incredibly useful when debugging packet loss.
+
+Let's connect this to RTP
+
+Imagine we split SpongeBob into 100 RTP packets.
+
+Packet 1
+
+↓
+
+FF D8
+
+Packet 1 begins with
+
+FF D8
+
+Middle packets might contain
+
+8A
+
+44
+
+19
+
+2C
+
+AF
+
+33
+
+Nothing special.
+
+Just compressed image data.
+
+The very last RTP packet will end with
+
+FF D9
+
+When our decoder rebuilds the file, we'll immediately check:
+
+if reconstructed[:2] == b"\xFF\xD8":
+    print("Image starts correctly")
+
+if reconstructed[-2:] == b"\xFF\xD9":
+    print("Image ends correctly")
+
+If both checks pass, we've already got strong evidence that we've successfully reconstructed a valid JPEG—even before opening it.
+
+What have we actually learned?
+
+You might feel like we "just inspected a file," but we've actually learned a fundamental lesson in networking:
+
+Protocols communicate by embedding structured information into sequences of bytes.
+
+JPEG is a protocol for storing images.
+
+Ethernet is a protocol for framing data.
+
+IPv4 is a protocol for routing data.
+
+UDP is a protocol for transporting data.
+
+RTP is a protocol for streaming data.
+
+Each one is simply a carefully organized arrangement of bytes.
+
+That's why this project is called "Packets to Pictures." We're taking something that seems like a picture and learning to see it as the network sees it: a stream of structured bytes.
+
+Our next lesson
+
+The next script will be even more exciting.
+
+We'll create spongebob_hex_viewer.py.
+
+Instead of printing just the first 32 bytes, it will display the entire JPEG in the classic format used by tools like hexdump and Wireshark:
+
+00000000  FF D8 FF E0 00 10 4A 46 49 46 00 01 01 00 00 01  ....JFIF......
+00000010  00 01 00 00 FF E2 01 D8 49 43 43 5F 50 52 4F 46  ........ICC_PROF
+00000020  ...
+
+You'll learn how to read offsets, hexadecimal values, and ASCII text side by side. That skill is invaluable in packet analysis because Wireshark displays packet payloads in exactly that style. By mastering it on a JPEG first, reading Ethernet, IP, UDP, RTP, and application payloads in Wireshark will become much more intuitive.
+
+Right now, we know:
+
+FF D8
+
+means
+
+Start Of Image.
+
+and
+
+FF D9
+
+means
+
+End Of Image.
+
+But what about the 108,000 bytes in between?
+
+Surely they aren't random!
+
+They contain:
+
+camera/image information,
+color information,
+compression tables,
+and, finally, the compressed picture itself.
+
+We are going to locate each of those sections.
+What this program teaches
+
+Unlike our first program, this one introduces a concept you'll see constantly in networking:
+
+The Offset
+
+The left column might start like this:
+
+00000000
+
+That means:
+
+"The next byte is byte number 0."
+
+The next line:
+
+00000010
+
+Notice it doesn't say 16.
+
+It says:
+
+10
+
+because it's written in hexadecimal.
+
+Remember:
+
+Hex	Decimal
+00	0
+10	16
+20	32
+30	48
+40	64
+
+Every line advances by 16 bytes.
+
+Why 16 bytes?
+
+You might ask,
+
+"Why not 10?"
+
+Excellent question.
+
+Because each byte is represented by 2 hexadecimal digits.
+
+Displaying 16 bytes per row creates a neat, readable layout:
+
+16 bytes
+×
+2 hex digits
+=
+32 hex characters
+
+That's why tools like:
+
+Wireshark
+hexdump
+xxd
+hexedit
+
+all commonly display 16 bytes per line.
+
+When you become comfortable reading this format, you'll be able to examine packet payloads, executable files, images, and malware samples using the same visual structure.
+
+Your mission
+
+Run:
+
+python3 spongebob_hex_viewer.py
+
+You'll notice the output is very long because your image contains over 109,000 bytes.
+
+So instead of pasting the entire output, copy and paste only the first 20 lines.
+
+After that...
+
+This is where things become truly fascinating.
+
+We'll write our first JPEG parser.
+
+Instead of merely printing bytes, it will automatically detect and explain JPEG markers such as:
+
+FF D8  → Start Of Image
+FF E0  → JFIF Header
+FF E2  → ICC Color Profile
+FF DB  → Quantization Table
+FF C0  → Image Width and Height
+FF C4  → Huffman Table
+FF DA  → Start of Compressed Image Data
+FF D9  → End Of Image
+
+At that point, you won't just be looking at bytes—you'll understand which part of the JPEG file each group of bytes represents.
+
+And here's why I'm excited about this step: when we later encapsulate the JPEG into RTP packets and capture them in Wireshark, you'll be able to recognize where those exact JPEG sections appear inside the network traffic. That's when the connection between files and packets really clicks.
+Let's look at your JPEG
+
+Your file size is
+
+109024 bytes
+
+Suppose we decide to show
+
+16 bytes
+
+per line.
+
+How many lines do we need?
+
+Let's calculate.
+
+109024 ÷ 16
+
+=
+
+6814
+
+That means Python prints 6,814 lines.
+
+Did we write 6,814 print() statements?
+
+No.
+
+We wrote one.
+
+The loop executes it 6,814 times.
+
+Line 1
+for offset in range(0, len(data), 16):
+
+This is one of Python's most useful statements.
+
+Let's understand every part.
+
+Part A
+len(data)
+
+Earlier we read
+
+data = image_file.read()
+
+Remember what data contains?
+
+It contains
+
+109024 bytes
+
+So
+
+len(data)
+
+returns
+
+109024
+
+because there are 109,024 bytes in memory.
+
+Part B
+
+Now look at
+
+range(0, len(data), 16)
+
+Imagine a child walking on stepping stones.
+
+Instead of taking 1 step each time,
+
+he jumps 16 stones every jump.
+
+So Python generates this sequence:
+
+0
+
+16
+
+32
+
+48
+
+64
+
+80
+
+96
+
+...
+
+109008
+
+Notice something.
+
+Those are decimal numbers.
+
+Not hexadecimal.
+
+Python is counting normally.
+
+Part C
+
+Each time through the loop,
+
+Python puts one of those numbers into
+
+offset
+
+So the first time:
+
+offset = 0
+
+Second time:
+
+offset = 16
+
+Third time:
+
+offset = 32
+
+Fourth time:
+
+offset = 48
+
+and so on.
+
+That is why the loop continues thousands of times.
+
+The next line
+chunk = data[offset:offset + 16]
+
+This is called slicing.
+
+Imagine you have a loaf of bread.
+
+🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞
+
+You tell your friend
+
+"Give me slices number 0 through 15."
+
+He hands you
+
+16 slices
+
+Then you ask
+
+"Now give me slices 16 through 31."
+
+Another 16 slices.
+
+Then
+
+"32 through 47."
+
+Another 16.
+
+That is exactly what slicing does.
+
+Suppose
+
+offset = 0
+
+Then Python executes
+
+data[0:16]
+
+which means
+
+Give me bytes
+
+0
+
+through
+
+15
+
+Next loop
+
+offset = 16
+
+Now Python asks
+
+data[16:32]
+
+meaning
+
+Give me bytes
+
+16
+
+through
+
+31
+
+Every time,
+
+Python grabs 16 more bytes.
+Next line
+hex_values = " ".join(f"{byte:02X}" for byte in chunk)
+
+I know this line looks frightening.
+
+Let's simplify it.
+
+Suppose
+
+our chunk contains
+
+255
+
+216
+
+255
+
+224
+
+These are decimal numbers.
+
+We want
+
+FF D8 FF E0
+
+So Python says
+
+For every byte...
+
+convert it to hexadecimal.
+
+That is
+
+f"{byte:02X}"
+
+Let's test one value.
+
+Suppose
+
+byte = 255
+
+Then
+
+f"{255:02X}"
+
+becomes
+
+FF
+
+Suppose
+
+216
+
+becomes
+
+D8
+
+Then " ".join(...) simply glues them together with spaces:
+
+FF D8 FF E0
+The ASCII section
+ascii_values = ""
+
+This creates an empty string.
+
+Imagine an empty notebook.
+
+We'll gradually write characters into it.
+
+Step 3: What does this mean?
+if 32 <= byte <= 126:
+
+Python reads it exactly like English:
+
+"If the value of byte is between 32 and 126 (inclusive), then..."
+
+This is equivalent to writing:
+
+if byte >= 32 and byte <= 126:
+
+Python just gives us a shorter, cleaner way to write it.
+
+Step 4: Why 32 and 126?
+
+This has nothing to do with JPEGs.
+
+It has to do with the ASCII table.
+
+Here are some printable ASCII characters:
+
+Decimal	Character
+32	(space)
+33	!
+48	0
+49	1
+65	A
+66	B
+67	C
+74	J
+97	a
+122	z
+126	~
+
+Everything from 32 through 126 is a character that humans can easily read.
+
+What about numbers outside that range?
+
+Look at the beginning of your JPEG:
+
+FF D8 FF E0
+
+Convert those to decimal:
+
+Hex	Decimal
+FF	255
+D8	216
+FF	255
+E0	224
+
+Now test the condition:
+
+32 <= 255 <= 126
+
+Is that true?
+
+No.
+
+255 is greater than 126.
+
+So Python goes to the else block.
+
+ascii_values += "."
+
+It prints
+
+.
+
+instead.
+
+That's why the beginning of your output looks like:
+
+....JFIF....
+
+The first four bytes are not printable characters, so they become dots.
+
+Let's try a printable byte
+
+Your JPEG contained:
+
+4A
+
+Hex 4A is decimal 74.
+
+Now Python checks:
+
+32 <= 74 <= 126
+
+Is that true?
+
+Yes!
+
+So Python executes:
+
+ascii_values += chr(byte)
+
+Now it asks:
+
+"What ASCII character is number 74?"
+
+The answer is:
+
+J
+
+So it prints:
+
+J
+
+Next byte:
+
+46
+
+Decimal:
+
+70
+
+Python checks:
+
+32 <= 70 <= 126
+
+True.
+
+ASCII character 70 is:
+
+F
+
+So it prints:
+
+F
+
+Then:
+
+49
+
+Decimal:
+
+73
+
+ASCII:
+
+I
+
+Then:
+
+46
+
+Again:
+
+F
+
+So together you see:
+
+JFIF
+Why not just print every byte as ASCII?
+
+Imagine we removed the if statement completely.
+
+Python would try to print:
+
+255
+216
+224
+200
+180
+
+as characters.
+
+Many of those values correspond to non-printable control codes or characters outside the basic printable ASCII range.
+
+Your terminal might show strange symbols, invisible characters, or behave unpredictably.
+
+Replacing them with . makes the output clean and readable.
+
+Why Wireshark does the same thing
+
+When you look at a packet in Wireshark, you'll notice three sections:
+
+Offset        Hexadecimal                    ASCII
+----------------------------------------------------------
+00000000      FF D8 FF E0 4A 46 49 46        ....JFIF
+
+Wireshark uses almost exactly the same logic:
+
+If a byte is a printable ASCII character (32–126), show the character.
+Otherwise, display a dot (.).
+
+That makes it easy to spot readable text like:
+
+GET / HTTP/1.1
+Host:
+JFIF
+ICC_PROFILE
+
+inside what is otherwise binary data.
+
+Think of the dots (.) as masks
+
+I like to imagine the dots are wearing little masks.
+
+The byte is still there—it hasn't disappeared.
+
+It's simply saying:
+
+"I'm not a printable character."
+
+So:
+
+FF D8 FF E0 4A 46 49 46
+
+becomes:
+
+....JFIF
+
+The four dots are not four new bytes. They are just placeholders telling you:
+
+"These four bytes exist, but they don't correspond to printable ASCII characters."

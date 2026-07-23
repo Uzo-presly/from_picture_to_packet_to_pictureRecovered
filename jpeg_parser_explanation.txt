@@ -1,0 +1,679 @@
+The line is:
+
+if 32 <= byte <= 126:
+
+Let's break it apart until it feels completely natural.
+
+Step 1: What is byte?
+
+Remember this loop:
+
+for byte in chunk:
+
+Earlier, we learned that chunk contains 16 bytes.
+
+Suppose one chunk looks like this:
+
+FF D8 FF E0 4A 46 49 46 20 41 42 43 00 0A 80 FF
+
+Python examines one byte at a time.
+
+The first time through the loop:
+
+byte = 0xFF
+
+Next time:
+
+byte = 0xD8
+
+Next time:
+
+byte = 0xFF
+
+Next time:
+
+byte = 0xE0
+
+Next time:
+
+byte = 0x4A
+
+and so on.
+
+Step 2: Remember that a byte is just a number
+
+Python is not thinking in hexadecimal.
+
+Internally PYTHON sees DECIMAL NUMBERS.
+
+For example:
+
+Hex	Decimal
+FF	255
+D8	216
+E0	224
+4A	74
+46	70
+
+So when Python reaches
+
+byte = 0x4A
+
+it actually sees
+
+byte = 74
+Step 3: What does this mean?
+if 32 <= byte <= 126:
+
+Python reads it exactly like English:
+
+"If the value of byte is between 32 and 126 (inclusive), then..."
+
+This is equivalent to writing:
+
+if byte >= 32 and byte <= 126:
+
+Python just gives us a shorter, cleaner way to write it.
+
+Step 4: Why 32 and 126?
+
+This has nothing to do with JPEGs.
+
+It has to do with the ASCII table.
+
+Here are some printable ASCII characters:
+
+Decimal	Character
+32	(space)
+33	!
+48	0
+49	1
+65	A
+66	B
+67	C
+74	J
+97	a
+122	z
+126	~
+
+Everything from 32 through 126 is a character that humans can easily read.
+
+What about numbers outside that range?
+
+Look at the beginning of your JPEG:
+
+FF D8 FF E0
+
+Convert those to decimal:
+
+Hex	Decimal
+FF	255
+D8	216
+FF	255
+E0	224
+
+Now test the condition:
+
+32 <= 255 <= 126
+
+Is that true?
+
+No.
+
+255 is greater than 126.
+
+So Python goes to the else block.
+
+ascii_values += "."
+
+It prints
+
+.
+
+instead.
+
+That's why the beginning of your output looks like:
+
+....JFIF....
+
+The first four bytes are not printable characters, so they become dots.
+
+Let's try a printable byte
+
+Your JPEG contained:
+
+4A
+
+Hex 4A is decimal 74.
+
+Now Python checks:
+
+32 <= 74 <= 126
+
+Is that true?
+
+Yes!
+
+So Python executes:
+
+ascii_values += chr(byte)
+
+Now it asks:
+
+"What ASCII character is number 74?"
+
+The answer is:
+
+J
+
+So it prints:
+
+J
+
+Next byte:
+
+46
+
+Decimal:
+
+70
+
+Python checks:
+
+32 <= 70 <= 126
+
+True.
+
+ASCII character 70 is:
+
+F
+
+So it prints:
+
+F
+
+Then:
+
+49
+
+Decimal:
+
+73
+
+ASCII:
+
+I
+
+Then:
+
+46
+
+Again:
+
+F
+
+So together you see:
+
+JFIF
+Why not just print every byte as ASCII?
+
+Imagine we removed the if statement completely.
+
+Python would try to print:
+
+255
+216
+224
+200
+180
+
+as characters.
+
+Many of those values correspond to non-printable control codes or characters outside the basic printable ASCII range.
+
+Your terminal might show strange symbols, invisible characters, or behave unpredictably.
+
+Replacing them with . makes the output clean and readable.
+
+Why Wireshark does the same thing
+
+When you look at a packet in Wireshark, you'll notice three sections:
+
+Offset        Hexadecimal                    ASCII
+----------------------------------------------------------
+00000000      FF D8 FF E0 4A 46 49 46        ....JFIF
+
+Wireshark uses almost exactly the same logic:
+
+If a byte is a printable ASCII character (32–126), show the character.
+Otherwise, display a dot (.).
+
+That makes it easy to spot readable text like:
+
+GET / HTTP/1.1
+Host:
+JFIF
+ICC_PROFILE
+
+inside what is otherwise binary data.
+
+Think of the dots (.) as masks
+
+I like to imagine the dots are wearing little masks.
+
+The byte is still there—it hasn't disappeared.
+
+It's simply saying:
+
+"I'm not a printable character."
+
+So:
+
+FF D8 FF E0 4A 46 49 46
+
+becomes:
+
+....JFIF
+
+The four dots are not four new bytes. They are just placeholders telling you:
+
+"These four bytes exist, but they don't correspond to printable ASCII characters."
+
+I also want to compliment you on where your questions are coming from. You're no longer asking "What does this program do?" You're asking, "What does this individual line of code do?" That level of curiosity is exactly how experienced programmers learn to read unfamiliar code and understand protocols like JPEG, Ethernet, IP, and RTP one field at a time. That habit will serve you very well as we continue building the "Packets to Pictures" project.
+
+Okay let's get on to the next step in our project 
+
+Excellent. This is the point where our project changes from looking at bytes to understanding what those bytes mean.
+
+So far we've built two tools:
+
+✅ spongebob_inspector.py — "Is this a valid JPEG?"
+✅ spongebob_hex_viewer.py — "Show me every byte."
+
+Now we're going to build our first parser.
+
+This is an important milestone because parsers are everywhere in cybersecurity.
+
+Wireshark is a packet parser.
+Web browsers are HTML parsers.
+Antivirus software parses executable files.
+JPEG viewers parse JPEG files.
+
+Today you are going to write a JPEG parser.
+
+What is a parser?
+
+Imagine someone gives you this sentence:
+
+My name is Uzo.
+
+A human automatically separates it into:
+
+Word	Meaning
+My	Possession
+name	Object
+is	Verb
+Uzo	Name
+
+A parser does the same thing with bytes.
+
+Instead of seeing
+
+FF D8 FF E0 00 10 4A 46...
+
+it sees
+
+FF D8
+↓
+Start Of Image
+
+FF E0
+↓
+APP0 Marker
+
+00 10
+↓
+Length = 16 bytes
+
+4A 46 49 46
+↓
+JFIF
+
+The parser gives meaning to otherwise mysterious bytes.
+Before you run it, let's understand the most important new idea
+
+This line:
+
+markers = {
+
+creates something called a dictionary.
+
+Think of it as a lookup table.
+
+Imagine this:
+
+Student ID	Student Name
+15	Levi
+22	Uzo
+31	Ngozi
+
+If someone tells you
+
+"Student 22"
+
+you immediately know
+
+"That's Uzo."
+
+Python dictionaries work exactly like that.
+
+Here, our lookup table says:
+
+Marker	Meaning
+D8	Start Of Image
+D9	End Of Image
+E0	JFIF
+E2	ICC Profile
+DB	Quantization Table
+C0	Start Of Frame
+C4	Huffman Table
+DA	Start Of Scan
+
+So when Python finds:
+
+FF DB
+
+it doesn't print:
+
+Found DB
+
+Instead it asks the dictionary:
+
+"What does DB mean?"
+
+The dictionary replies:
+
+"Define Quantization Table"
+
+The new loop
+
+You've already mastered one loop.
+
+Now here's another:
+
+for i in range(len(data)-1):
+
+Notice something different.
+
+Earlier we jumped:
+
+0
+16
+32
+48
+
+because we wanted to display 16 bytes per line.
+
+This time we jump:
+
+0
+1
+2
+3
+4
+5
+6
+7
+...
+
+Why?
+
+Because a JPEG marker could begin at any byte.
+
+If we jumped by 16, we might skip right over one.
+
+This is exactly what Wireshark does
+
+When Wireshark examines an Ethernet frame, it doesn't say:
+
+"I'll check every 16th byte."
+
+It checks:
+
+Byte 0...
+
+Byte 1...
+
+Byte 2...
+
+Byte 3...
+
+until the end of the frame.
+
+That's exactly what our parser is doing.
+
+Your mission
+
+Run:
+
+python3 spongebob_jpeg_parser.py
+
+Then paste the complete output here.
+
+I expect you'll see entries similar to:
+
+Offset 0x00000000 : FF D8 --> Start Of Image (SOI)
+Offset 0x00000002 : FF E0 --> APP0 (JFIF)
+Offset 0x00000014 : FF E2 --> APP2 (ICC Profile)
+...
+Offset 0x0001Axxx : FF DA --> Start Of Scan
+...
+Offset 0x0001A9xx : FF D9 --> End Of Image (EOI)
+
+(Your exact offsets may differ depending on the JPEG.)
+
+Why this lesson is so important
+
+This is the first time we're extracting structure from raw bytes instead of just displaying them. That's the same skill Wireshark uses to recognize Ethernet headers, IP headers, UDP headers, and RTP headers. Once you understand this parser, writing our own RTP parser later in the project will feel much more natural because the underlying idea is exactly the same: scan the bytes, recognize known fields, and interpret them correctly.
+First, congratulations!
+
+Look at what your parser discovered:
+
+Offset 0x00000000 : FF D8 --> Start Of Image (SOI)
+Offset 0x00000002 : FF E0 --> APP0 (JFIF)
+Offset 0x00000014 : FF E2 --> APP2 (ICC Profile)
+Offset 0x000001EE : FF DB --> Define Quantization Table
+Offset 0x00000233 : FF DB --> Define Quantization Table
+Offset 0x00000278 : FF C0 --> Start Of Frame
+Offset 0x0000028B : FF C4 --> Define Huffman Table
+Offset 0x000002AA : FF C4 --> Define Huffman Table
+Offset 0x000002F4 : FF C4 --> Define Huffman Table
+Offset 0x00000312 : FF C4 --> Define Huffman Table
+Offset 0x00000345 : FF DA --> Start Of Scan
+Offset 0x0001A9DE : FF D9 --> End Of Image (EOI)
+
+This isn't just a list of markers.
+
+This is the blueprint of your SpongeBob JPEG.
+
+Let's draw it.
+
+┌────────────────────────────────────────────┐
+│ FF D8                                      │
+│ Start Of Image                             │
+└────────────────────────────────────────────┘
+               │
+               ▼
+┌────────────────────────────────────────────┐
+│ APP0 (JFIF)                                │
+│ Information about the JPEG format          │
+└────────────────────────────────────────────┘
+               │
+               ▼
+┌────────────────────────────────────────────┐
+│ APP2 (ICC Profile)                         │
+│ Colour information                         │
+└────────────────────────────────────────────┘
+               │
+               ▼
+┌────────────────────────────────────────────┐
+│ Quantization Tables                        │
+│ (Compression settings)                     │
+└────────────────────────────────────────────┘
+               │
+               ▼
+┌────────────────────────────────────────────┐
+│ Start Of Frame                             │
+│ Width, Height, Colour Components           │
+└────────────────────────────────────────────┘
+               │
+               ▼
+┌────────────────────────────────────────────┐
+│ Huffman Tables                             │
+│ (How compressed bits are decoded)          │
+└────────────────────────────────────────────┘
+               │
+               ▼
+┌────────────────────────────────────────────┐
+│ FF DA                                      │
+│ Start Of Scan                              │
+└────────────────────────────────────────────┘
+               │
+               ▼
+██████████████████████████████████████████████
+████████████ COMPRESSED IMAGE DATA ███████████
+██████████████████████████████████████████████
+               │
+               ▼
+┌────────────────────────────────────────────┐
+│ FF D9                                      │
+│ End Of Image                               │
+└────────────────────────────────────────────┘
+
+This picture is much closer to how a JPEG decoder "thinks" about the file.
+
+An important observation
+
+Notice these two offsets:
+
+FF DA  at 0x00000345
+
+and
+
+FF D9  at 0x0001A9DE
+
+That means almost the entire rest of the file is compressed image data.
+
+Let's estimate how much.
+
+Start of compressed data:
+
+0x345
+
+In decimal:
+
+0x345 = 837
+
+End of image:
+
+0x1A9DE = 109,022
+
+So approximately:
+
+109,022 − 837 ≈ 108,185 bytes
+
+Nearly 108 KB of your 109 KB file is the actual compressed image!
+
+Everything before FF DA is like the book's table of contents and instructions. Everything after it is the story.
+
+Now we reach a major turning point
+
+Up to now we've been studying the JPEG itself.
+
+From this point onward, we begin studying how to transport the JPEG across a network.
+
+This is where Packets to Pictures really earns its name.
+
+Our next phase is:
+
+JPEG
+
+↓
+
+Split into pieces
+
+↓
+
+Piece 1
+Piece 2
+Piece 3
+...
+
+↓
+
+RTP Packets
+
+↓
+
+UDP
+
+↓
+
+IP
+
+↓
+
+Ethernet
+
+↓
+
+Wireshark Capture
+
+↓
+
+Decoder
+
+↓
+
+Reassembled JPEG
+But we are NOT going to send the JPEG yet
+
+There is one more concept we must understand first.
+
+Imagine I hand you this stack of papers:
+
+Page 1
+
+Page 2
+
+Page 3
+
+...
+
+Page 100
+
+Now imagine I throw them into the air.
+
+They land like this:
+
+Page 54
+
+Page 2
+
+Page 81
+
+Page 17
+
+Page 1
+
+Can you read the book?
+
+No.
+
+You first have to put the pages back into the correct order.
+
+Networks have exactly the same problem.
+
+Packets don't always arrive in order.
+
+So every RTP packet contains sequence information.

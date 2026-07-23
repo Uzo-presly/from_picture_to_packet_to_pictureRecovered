@@ -1,0 +1,147 @@
+This will be our bridge between the JPEG and RTP.
+
+It won't send anything over the network.
+
+Instead, it will answer questions like:
+
+How many bytes are in the image?
+If each RTP payload carries 1000 bytes, how many RTP packets do we need?
+What bytes go into packet 1?
+What bytes go into packet 2?
+What bytes go into packet 3?
+Which packet is the last one?
+How many bytes does the last packet contain?
+
+For example, the program might produce output like:
+
+=========================================================
+SPONGEBOB CHUNKER
+=========================================================
+
+JPEG Size : 109024 bytes
+
+Payload Size : 1000 bytes
+
+Total RTP Packets Needed : 110
+
+------------------------------------
+Packet 1
+Bytes 0 - 999
+Payload Length : 1000 bytes
+
+------------------------------------
+Packet 2
+Bytes 1000 - 1999
+Payload Length : 1000 bytes
+
+...
+
+------------------------------------
+Packet 110
+Bytes 109000 - 109023
+Payload Length : 24 bytes
+
+Notice that the last packet is much smaller than the others because there are only 24 bytes left. This is something every real networking application has to handle correctly.
+
+Why we're taking this step
+
+You might wonder why we don't just write the RTP sender immediately.
+
+The reason is that we're building the project layer by layer:
+
+Understand the file ✅
+Understand how to divide it into payloads ← Next
+Add RTP headers
+Send over UDP
+Capture with Wireshark
+Reconstruct the JPEG
+
+By the time we start transmitting packets, every byte in those packets will already make sense to you. That's a much stronger foundation than treating RTP as a black box.
+Up until now, SpongeBob has been sitting peacefully inside one file:
+
+spongebob.jpg
+
+But networks don't send files.
+
+They send packets.
+
+So our job is to transform this:
+
+spongebob.jpg
+(109,024 bytes)
+
+into something like this:
+
+Packet 1
+1000 bytes
+
+Packet 2
+1000 bytes
+
+Packet 3
+1000 bytes
+
+...
+
+Packet 110
+24 bytes
+
+Notice something important:
+
+We are not changing SpongeBob.
+
+We're simply cutting him into pieces.
+
+Think of a loaf of bread.
+
+Whole loaf
+
+↓
+
+Slice
+
+↓
+
+Slice
+
+↓
+
+Slice
+
+↓
+
+Slice
+
+After slicing it, it is still exactly the same loaf.
+
+Likewise,
+
+109024 bytes
+
+↓
+
+1000
+
+↓
+
+1000
+
+↓
+
+1000
+
+↓
+
+...
+
+↓
+
+24
+
+The bytes themselves never change.
+
+Create our next file
+
+Create:
+
+spongebob_chunker.py

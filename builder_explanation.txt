@@ -1,0 +1,598 @@
+Your packet begins with:
+
+80 1A 00 01 00 00 03 E8 00 00 30 39
+FF D8 FF E0 00 10 4A 46 49 46 ...
+
+Notice something beautiful happened.
+
+The first 12 bytes are our RTP header.
+
+Immediately after that, we see
+
+FF D8 FF E0 ...
+
+Does that look familiar?
+
+It should!
+
+Our JPEG inspector showed the JPEG begins with
+
+FF D8 FF E0
+
+So our packet now looks like this:
+
++-----------------------------------+
+| RTP Header (12 bytes)             |
++-----------------------------------+
+| FF D8 FF E0 ...                   |
+| Beginning of SpongeBob JPEG       |
++-----------------------------------+
+
+Nothing in the JPEG changed.
+
+We simply placed a header in front of it.
+
+That is exactly how many network protocols work.
+
+Let's decode every byte
+
+We'll examine the first 12 bytes.
+
+80 1A 00 01 00 00 03 E8 00 00 30 39
+
+Let's number them.
+
+Byte Position	Value
+0	80
+1	1A
+2	00
+3	01
+4	00
+5	00
+6	03
+7	E8
+8	00
+9	00
+10	30
+11	39
+
+Now let's decode them.
+
+Byte 0
+
+Value:
+
+80
+
+Convert to binary.
+
+Hex:
+
+80
+
+Binary:
+
+10000000
+
+Now separate the fields.
+
+10 0 0 0000
+
+Meaning:
+
+10
+
+Version = 2
+
+0
+
+Padding = No
+
+0
+
+Extension = No
+
+0000
+
+CSRC Count = 0
+
+Everything is correct.
+
+Byte 1
+
+Value:
+
+1A
+
+Convert to binary.
+
+Hex:
+
+1A
+
+Binary:
+
+00011010
+
+Split it.
+
+0 0011010
+
+The first bit
+
+0
+
+means
+
+Marker = False
+
+The remaining seven bits are
+
+0011010
+
+Binary
+
+0011010
+
+equals decimal
+
+26
+
+Exactly what we configured.
+
+Payload Type:
+
+JPEG
+
+Perfect.
+
+Bytes 2–3
+
+These are:
+
+00 01
+
+Together they form
+
+0001
+
+Hexadecimal.
+
+Convert:
+
+0x0001
+
+=
+
+1
+
+Sequence Number
+
+Exactly what we requested.
+
+Bytes 4–7
+
+These are
+
+00 00 03 E8
+
+Convert them.
+
+03E8
+
+Hex
+
+=
+
+1000
+
+Decimal.
+
+That's our timestamp.
+
+Exactly right.
+
+Bytes 8–11
+
+These are
+
+00 00 30 39
+
+Convert
+
+3039
+
+Hex
+
+to decimal.
+
+Do you remember?
+
+0x3039
+
+=
+
+12345
+
+Exactly the SSRC we configured.
+
+Let's draw the finished packet
+Offset
+
+00
+│
+▼
++---------------------------------------------------------+
+| 80 | 1A | 00 | 01 | 00 | 00 | 03 | E8 | 00 | 00 | 30 |39|
++---------------------------------------------------------+
+| Version=2                                               |
+| Payload Type=JPEG                                       |
+| Sequence=1                                              |
+| Timestamp=1000                                          |
+| SSRC=12345                                              |
++---------------------------------------------------------+
+
+Immediately afterwards...
+
+FF D8 FF E0 00 10 4A 46 ...
+
+↓
+
+Start Of SpongeBob JPEG
+Here is the amazing connection
+
+When we first inspected the JPEG, the file began with
+
+FF D8 FF E0
+
+Now, after placing it into RTP,
+
+the first bytes are
+
+80 1A 00 01 ...
+
+Only after 12 bytes do we see
+
+FF D8 FF E0
+
+That means our JPEG has been encapsulated.
+
+This word is used constantly in networking.
+
+Think of a birthday card.
+
+Originally you have
+
+Birthday card
+
+Then you place it inside
+
+Envelope
+
+The card didn't change.
+
+It simply gained an envelope.
+
+Networking protocols do exactly that.
+
+A concept you'll use throughout cybersecurity: Encapsulation
+
+Every time data moves down the network stack, another protocol adds its own header.
+
+Our RTP packet will eventually be wrapped like this:
+
+Ethernet Frame
+│
+├── Ethernet Header
+│
+└── IP Packet
+      │
+      ├── IP Header
+      │
+      └── UDP Datagram
+             │
+             ├── UDP Header
+             │
+             └── RTP Packet
+                    │
+                    ├── RTP Header
+                    │
+                    └── JPEG Data
+
+So your SpongeBob image will eventually be nested inside four layers of headers before it reaches the network cable (or Wi-Fi radio). This is one of the central ideas in computer networking.
+
+The next milestone (and one I'm particularly excited about)
+
+So far, we've built an RTP packet in memory. It exists only inside our Python program.
+
+The next step is to make it travel across your computer's network stack:
+
+Python
+    ↓
+UDP Socket
+    ↓
+IP
+    ↓
+Wi-Fi Interface (wlp2s0)
+    ↓
+Wireshark Capture
+No. The RTP timestamp is not "how many milliseconds it took to load."
+
+This is actually one of the most misunderstood fields in RTP, so let's take our time. Once you understand it, you'll understand one of the most important ideas in audio and video streaming.
+
+Imagine a movie projector
+
+Suppose you have an old-fashioned movie projector.
+
+It has 10 pictures (frames):
+
+Frame 1
+Frame 2
+Frame 3
+Frame 4
+Frame 5
+...
+
+If you simply throw the frames onto the floor in order, you don't get a movie.
+
+The projector also needs to know:
+
+When should each frame be shown?
+
+Not just:
+
+Which frame is next?
+
+Those are two different questions.
+
+Sequence Number answers:
+
+Which packet comes next?
+
+Example:
+
+Packet 1
+Packet 2
+Packet 3
+Packet 4
+
+If Packet 3 is missing:
+
+Packet 1
+Packet 2
+Packet 4
+
+the receiver immediately knows Packet 3 was lost.
+
+So the Sequence Number is about order.
+
+Timestamp answers:
+
+When should this data be played?
+
+It is about time, not order.
+
+Think about music
+
+Imagine you're listening to a song.
+
+♪ Twinkle Twinkle Little Star ♪
+
+Suppose I give you the song split into RTP packets.
+
+Packet 1 contains:
+
+Twinkle
+
+Packet 2 contains:
+
+Twinkle
+
+Packet 3 contains:
+
+Little
+
+Packet 4 contains:
+
+Star
+
+Even if they arrive in the correct order, the player still needs to know how long to wait before playing each piece.
+
+Otherwise it might play:
+
+TwinkleTwinkleLittleStar
+
+all at once!
+
+The timestamp helps the player keep the correct rhythm.
+
+Then why did we use 1000?
+
+Because we invented it.
+
+Look at our code:
+
+timestamp = 1000
+
+Python didn't calculate that value.
+
+We simply chose it as an easy starting point.
+
+It could just as well have been:
+
+timestamp = 0
+
+or
+
+timestamp = 5000
+
+or
+
+timestamp = 123456789
+
+Our simple program doesn't care yet.
+
+What happens in a real RTP stream?
+
+Imagine a camera recording:
+
+30 frames every second
+
+Each frame is approximately:
+
+1/30 second
+
+after the previous one.
+
+The timestamps might look like:
+
+Frame 1
+Timestamp = 0
+
+Frame 2
+Timestamp = 3000
+
+Frame 3
+Timestamp = 6000
+
+Frame 4
+Timestamp = 9000
+
+Notice something.
+
+The timestamp isn't:
+
+1 ms
+
+2 ms
+
+3 ms
+
+It increases according to the RTP clock for that media format.
+
+Here's something that surprises many beginners
+
+The RTP timestamp is usually not measured in milliseconds.
+
+It is measured in clock ticks.
+
+For example:
+
+For many video streams:
+
+90,000 ticks per second
+
+is used.
+
+That means:
+
+One second equals
+
+90,000
+
+timestamp units.
+
+Half a second equals
+
+45,000
+
+timestamp units.
+
+One frame at 30 fps advances by:
+
+90,000 ÷ 30 = 3,000
+
+So timestamps become:
+
+0
+
+3000
+
+6000
+
+9000
+
+12000
+
+Notice those are not milliseconds.
+
+What about audio?
+
+Suppose audio uses:
+
+48,000 samples per second
+
+Each RTP packet contains:
+
+480 samples
+
+The timestamps become:
+
+0
+
+480
+
+960
+
+1440
+
+1920
+
+Again, not milliseconds.
+
+They're counting audio sampling intervals.
+
+For our SpongeBob project
+
+We're not streaming video continuously.
+
+We're sending one JPEG image.
+
+So our first RTP packet simply says:
+
+timestamp = 1000
+
+Every packet belonging to that same image would normally carry the same timestamp, because they all belong to one video frame (one picture).
+
+For example:
+
+Packet 1
+Sequence = 1
+Timestamp = 1000
+
+Packet 2
+Sequence = 2
+Timestamp = 1000
+
+Packet 3
+Sequence = 3
+Timestamp = 1000
+
+...
+
+Packet 110
+Sequence = 110
+Timestamp = 1000
+
+Notice that the sequence number changes, but the timestamp stays the same.
+
+Why?
+
+Because all 110 packets are pieces of the same SpongeBob image.
+
+Now imagine a second picture arrives (say, Patrick):
+
+Packet 111
+Sequence = 111
+Timestamp = 4000
+
+Packet 112
+Sequence = 112
+Timestamp = 4000
+
+The receiver now knows:
+
+Packets 1–110 belong to Picture #1 (SpongeBob).
+Packets 111–220 belong to Picture #2 (Patrick).
+
+The timestamp groups packets into media frames.

@@ -1,0 +1,376 @@
+How to run everything
+
+Keep your receiver running in the first terminal.
+
+It should still say:
+
+Listening on 127.0.0.1:5004
+
+Open a second terminal.
+
+Navigate to your project folder.
+
+cd ~/Desktop/packet_to_picture
+
+Run:
+
+python3 spongebob_rtp_sender.py
+What should happen?
+Terminal 1 (Receiver)
+
+It should suddenly come alive:
+
+Listening on 127.0.0.1:5004
+
+Packet   1 Received Payload=1000 bytes
+Packet   2 Received Payload=1000 bytes
+Packet   3 Received Payload=1000 bytes
+...
+Packet 110 Received Payload=24 bytes
+
+Rebuilding JPEG...
+
+Image successfully rebuilt!
+
+Saved as recovered_spongebob.jpg
+Terminal 2 (Sender)
+
+You'll see:
+
+Packet   1 Sent Payload=1000 bytes
+Packet   2 Sent Payload=1000 bytes
+...
+Packet 110 Sent Payload=24 bytes
+
+Transmission complete.
+The moment of truth
+
+After both programs finish, run:
+
+ls -lh spongebob.jpg recovered_spongebob.jpg
+
+I expect something like:
+
+-rw-r--r-- ... 107K recovered_spongebob.jpg
+-rw-r--r-- ... 107K spongebob.jpg
+
+If the sizes match, then our sender and receiver have successfully reconstructed the image.
+
+Then comes the most exciting part
+
+Once we've confirmed the image was reconstructed correctly, we'll introduce Wireshark into the experiment.
+
+You'll capture the traffic on the loopback interface (lo), click on one of the UDP packets, and we'll manually inspect:
+
+The IP header (added by Linux).
+The UDP header (added by the socket layer).
+The RTP header (built by us in Python).
+The JPEG payload (starting with FF D8 FF E0...).
+
+At that point, you'll be looking at a packet in Wireshark and recognizing every layer because you built one of them yourself. That's a major milestone in understanding network protocols, and it's exactly the kind of "aha!" moment this project was designed to create.
+
+Packet  98   Sent   Payload=1000 bytes
+Packet  99   Sent   Payload=1000 bytes
+Packet 100   Sent   Payload=1000 bytes
+Packet 101   Sent   Payload=1000 bytes
+Packet 102   Sent   Payload=1000 bytes
+Packet 103   Sent   Payload=1000 bytes
+Packet 104   Sent   Payload=1000 bytes
+Packet 105   Sent   Payload=1000 bytes
+Packet 106   Sent   Payload=1000 bytes
+Packet 107   Sent   Payload=1000 bytes
+Packet 108   Sent   Payload=1000 bytes
+Packet 109   Sent   Payload=1000 bytes
+Packet 110   Sent   Payload=24 bytes
+
+Transmission complete.
+uzochi@uzochi-Latitude-E6410:~/Desktop/packet_to_picture$ 
+Packet  97   Received   Payload=1000 bytes
+Packet  98   Received   Payload=1000 bytes
+Packet  99   Received   Payload=1000 bytes
+Packet 100   Received   Payload=1000 bytes
+Packet 101   Received   Payload=1000 bytes
+Packet 102   Received   Payload=1000 bytes
+Packet 103   Received   Payload=1000 bytes
+Packet 104   Received   Payload=1000 bytes
+Packet 105   Received   Payload=1000 bytes
+Packet 106   Received   Payload=1000 bytes
+Packet 107   Received   Payload=1000 bytes
+Packet 108   Received   Payload=1000 bytes
+Packet 109   Received   Payload=1000 bytes
+Packet 110   Received   Payload=24 bytes
+
+Rebuilding JPEG...
+
+Image successfully rebuilt!
+Saved as recovered_spongebob.jpg
+uzochi@uzochi-Latitude-E6410:~/Desktop/packet_to_picture$ 
+
+
+
+Uzo...
+
+Congratulations.
+
+This is not just "another Python script worked."
+
+You have just completed a miniature version of what happens in countless real-world systems: IP cameras, CCTV systems, Zoom, Microsoft Teams, SIP phones, and broadcast television.
+
+Let's appreciate exactly what happened.
+
+What you accomplished
+
+You started with one file:
+
+spongebob.jpg
+
+Then your sender did this:
+
+spongebob.jpg
+        │
+        ▼
+Read every byte
+        │
+        ▼
+Split into 110 chunks
+        │
+        ▼
+Build an RTP header
+        │
+        ▼
+Create 110 RTP packets
+        │
+        ▼
+Send them over UDP
+
+Linux then took over.
+
+It added more protocol layers and delivered the packets to your receiver.
+
+Your receiver did the opposite:
+
+Receive UDP packet
+        │
+        ▼
+Remove RTP header
+        │
+        ▼
+Keep only JPEG bytes
+        │
+        ▼
+Append payload
+        │
+        ▼
+Repeat 110 times
+        │
+        ▼
+Write recovered_spongebob.jpg
+
+That process is called reassembly.
+
+What makes this amazing
+
+Look carefully.
+
+Your sender never once said:
+
+save_image()
+
+There is no function like:
+
+convert_to_picture()
+
+There isn't even a function called:
+
+build_jpeg()
+
+Instead...
+
+It simply sent raw bytes.
+
+Your receiver simply put those bytes back together in the correct order.
+
+Because every byte was preserved, the JPEG decoder could recognize the rebuilt file as a perfectly valid image.
+
+This demonstrates a profound principle in networking:
+
+The network does not understand pictures. It only moves bytes.
+
+Think about this
+
+Imagine tearing a 500-page book into individual pages.
+
+You place each page into an envelope.
+
+You mail them.
+
+Someone at the other end removes each page and puts them back in order.
+
+The postal service never knew it was transporting a book.
+
+It only transported envelopes.
+
+Similarly:
+
+Network
+
+does not know
+
+JPEG
+
+It only knows
+
+Packets
+What Linux actually added
+
+When you called:
+
+sender.sendto(packet, ...)
+
+your packet wasn't sent exactly as it was.
+
+Linux wrapped it.
+
+Your packet became:
+
++------------------------------------------------------+
+| Ethernet (or Loopback) Header                        |
++------------------------------------------------------+
+| IP Header                                            |
++------------------------------------------------------+
+| UDP Header                                           |
++------------------------------------------------------+
+| RTP Header  <-- YOU BUILT THIS                       |
++------------------------------------------------------+
+| JPEG Data  <-- YOU PROVIDED THIS                     |
++------------------------------------------------------+
+
+Notice something very important.
+
+Of all these layers...
+
+You only created one.
+
+The operating system created the rest.
+
+This is exactly why protocol stacks are so powerful: each layer has a specific responsibility.
+
+This is where Wireshark becomes exciting
+
+Until now, we've trusted Linux.
+
+Now we're going to verify what it actually transmitted.
+
+Instead of saying:
+
+"Python sent packets."
+
+we're going to catch the packets in the act.
+The next experiment
+
+We're going to use Wireshark as a detective.
+
+Its job is to intercept the packets travelling over the loopback interface.
+
+Like this:
+
+              Sender
+                 │
+                 ▼
+        RTP Packet Created
+                 │
+                 ▼
+           Linux Network Stack
+                 │
+                 ▼
+          Loopback Interface (lo)
+                 │
+        ┌────────┴────────┐
+        ▼                 ▼
+  Wireshark          Receiver
+   (observes)       (receives)
+
+Notice that Wireshark is not part of the communication.
+
+It is like a police officer standing beside the road, watching every vehicle pass.
+
+It doesn't stop the traffic.
+
+It simply observes it.
+
+Here's what we'll be looking for
+
+When we click on one of our packets in Wireshark, I expect to see something like this:
+
+Frame
+└── Loopback
+    └── Internet Protocol Version 4
+        └── User Datagram Protocol
+            └── Real-Time Transport Protocol
+                └── JPEG Payload
+
+Then we'll expand each section.
+
+For example:
+
+Real-Time Transport Protocol
+
+Version: 2
+
+Payload Type: JPEG (26)
+
+Sequence Number: 1
+
+Timestamp: 1000
+
+SSRC: 12345
+
+Does that look familiar?
+
+It should.
+
+Those are the exact values you programmed.
+
+Then we'll scroll down to the payload.
+
+I expect the first bytes to be:
+
+FF D8 FF E0
+
+And you'll be able to say:
+
+"That's the Start Of Image marker from my SpongeBob JPEG."
+
+That is one of the most satisfying moments in packet analysis because you'll be connecting:
+
+the original file,
+the Python code,
+the RTP header,
+and the actual network capture.
+Before we open Wireshark, one small improvement
+
+There's one thing I'd like us to enhance first—not because the current program is wrong, but because it's how real RTP receivers work.
+
+Right now, the receiver stores packets in the order they arrive:
+
+payloads.append(jpeg_payload)
+
+That works on 127.0.0.1 because packets almost always arrive in order.
+
+However, on a real network:
+
+Packet 1
+
+Packet 2
+
+Packet 4
+
+Packet 3
+
+can happen.
+
+A professional RTP receiver doesn't trust the arrival order. Instead, it reads the Sequence Number from the RTP header and stores each payload in the correct position.
+
+I'd like us to make that improvement before opening Wireshark. It will teach you how to decode fields from a binary protocol, and it will make our receiver much closer to a real RTP implementation.
+
+After that, we'll capture the traffic in Wireshark and inspect the exact packets your own code generated. That will be the point where your "Packets to Pictures" project comes full circle.

@@ -1,0 +1,791 @@
+Before you run it...
+
+Let's understand the very first important line.
+
+filename = "spongebob.jpg"
+
+This does not load the image.
+
+It simply tells Python:
+
+"When I ask for a file, the file's name is spongebob.jpg."
+
+Nothing has been opened yet.
+
+Then comes
+
+with open(filename, "rb") as image_file:
+
+This is one of the most important lines you'll learn in Python.
+
+Let's read it like English.
+
+with
+
+means
+
+"While I am working with this file..."
+
+open(...)
+
+means
+
+"Open the file."
+
+filename
+
+means
+
+"Open the file named spongebob.jpg."
+
+"rb"
+
+is extremely important.
+
+It means:
+
+r = Read
+b = Binary
+
+We're not reading text.
+
+We're reading the actual bytes that make up the JPEG.
+
+Those bytes are exactly what we'll later divide into RTP packets.
+
+Then:
+
+jpeg_bytes = image_file.read()
+
+This line says:
+
+"Read every byte in the JPEG and store it in a variable named jpeg_bytes."
+
+After this line, the picture is no longer just a file on your disk.
+
+It now lives in your computer's memory as one long sequence of bytes.
+
+You can imagine it like this:
+
+jpeg_bytes
+
+↓
+
+FF
+
+↓
+
+D8
+
+↓
+
+FF
+
+↓
+
+E0
+
+↓
+
+00
+
+↓
+
+10
+
+↓
+
+4A
+
+↓
+
+46
+
+↓
+
+49
+
+↓
+
+46
+
+↓
+
+...
+
+↓
+
+FF
+
+↓
+
+D9
+
+That variable, jpeg_bytes, is exactly what we'll later split into RTP payloads and send across the network.
+
+Your first mission
+Rename your image to spongebob.jpg if it isn't already.
+Save the script as spongebob_inspector.py.
+Run it with:
+python3 spongebob_inspector.py
+
+Copy and paste the complete output here.
+
+We'll then investigate every byte together, especially the mysterious FF D8, FF E0, and FF D9 markers, and you'll begin to see why a JPEG file is much more than "just a picture."
+
+zochi@uzochi-Latitude-E6410:~/Desktop/packet_to_picture$ python3 spongebob_inspector.py
+============================================================
+SPONGEBOB JPEG INSPECTOR
+============================================================
+
+File Name : spongebob.jpg
+File Size : 109024 bytes
+
+First 32 bytes:
+FF D8 FF E0 00 10 4A 46 49 46 00 01 01 00 00 01 00 01 00 00 FF E2 01 D8 49 43 43 5F 50 52 4F 46 
+
+Last 16 bytes:
+3B B9 0D C9 B4 17 76 03 9B 90 4D A0 8D 81 FF D9 
+
+Checking JPEG markers...
+✓ JPEG starts with FF D8 (Start Of Image)
+✓ JPEG ends with FF D9 (End Of Image)
+
+Inspection complete.
+uzochi@uzochi-Latitude-E6410:~/Desktop/packet_to_picture$ 
+
+Excellent! This is one of those milestones that deserves to be celebrated.
+
+Our very first JPEG inspection worked perfectly.
+
+More importantly, nothing in the output was accidental. Every byte you see has a purpose. By the end of this lesson, those mysterious hexadecimal numbers will start to feel like English.
+
+First, let's admire what we accomplished
+
+Your output says:
+
+File Name : spongebob.jpg
+File Size : 109024 bytes
+
+This means SpongeBob is 109,024 bytes long.
+
+Notice I didn't say:
+
+"109,024 pixels"
+
+or
+
+"109 KB"
+
+because the computer doesn't think in pictures.
+
+To the computer, SpongeBob is simply
+
+Byte 1
+
+Byte 2
+
+Byte 3
+
+...
+
+Byte 109024
+
+When we later send SpongeBob through RTP, we won't send a "picture."
+
+We'll send those 109,024 bytes.
+
+The very first two bytes
+
+Your output begins with
+
+FF D8
+
+These are probably the two most famous bytes in every JPEG file.
+
+They are called
+
+FF D8
+
+↓
+
+SOI
+
+↓
+
+Start Of Image
+
+Imagine every airport has a huge sign saying
+
+WELCOME TO LONDON
+
+before you enter.
+
+Likewise every JPEG says
+
+WELCOME!
+
+I AM A JPEG.
+
+That welcome sign is
+
+FF D8
+
+Every JPEG decoder in the world looks for these two bytes first.
+
+If they are missing...
+
+the decoder immediately becomes suspicious.
+
+Then comes something interesting
+
+Immediately after that you have
+
+FF E0
+
+This is called an APP0 marker.
+
+Let's separate it.
+
+FF
+
+E0
+
+Whenever you see
+
+FF
+
+inside a JPEG,
+
+it usually means
+
+"Attention!
+
+A special marker is coming."
+
+The second byte tells us which marker it is.
+
+Here:
+
+E0
+
+means
+
+Application Marker 0
+Then you have
+00 10
+
+These two bytes tell us
+
+how long this section is.
+
+Remember this because network protocols do exactly the same thing.
+
+For example:
+
+Ethernet has a Type field.
+IP has a Total Length field.
+UDP has a Length field.
+RTP has a Payload Length implied by UDP.
+
+JPEG also uses lengths.
+
+Everything is organized.
+
+Then comes something beautiful
+
+You saw
+
+4A 46 49 46
+
+Let's translate those hexadecimal values into ASCII.
+
+Hex	ASCII
+4A	J
+46	F
+49	I
+46	F
+
+That spells
+
+JFIF
+
+Did you notice?
+
+Your JPEG literally contains the word
+
+JFIF
+
+inside it.
+
+This tells software
+
+"I'm stored in the JPEG File Interchange Format."
+
+This is one of those magical moments where you realize that a binary file isn't random noise—it often contains recognizable structure and even readable text.
+
+Then something unexpected appears
+
+Your output continues with
+
+FF E2
+
+This is different from many simple JPEG examples.
+
+Why?
+
+Because your phone (or the software that created the image) embedded an ICC color profile.
+
+Let's look:
+
+FF E2
+
+APP2 marker.
+
+Immediately after comes
+
+49 43 43 5F 50 52 4F 46
+
+Let's decode that.
+
+Hex	ASCII
+49	I
+43	C
+43	C
+5F	_
+50	P
+52	R
+4F	O
+46	F
+
+That spells
+
+ICC_PROF
+
+which stands for
+
+ICC Profile
+
+An ICC profile describes how colors should be interpreted so that the image looks consistent across different screens and printers.
+
+This is perfectly normal.
+
+Now let's jump to the very end
+
+Your last bytes are
+
+...
+
+8D 81
+
+FF D9
+
+Those last two bytes are
+
+FF D9
+
+called
+
+EOI
+
+↓
+
+End Of Image
+
+Imagine a book ending with
+
+THE END
+
+instead of simply stopping.
+
+That's what
+
+FF D9
+
+does.
+
+It tells every JPEG decoder
+
+"There are no more image bytes after this."
+
+Something very important
+
+Suppose our RTP project loses one packet.
+
+Instead of receiving
+
+...
+
+8D 81
+
+FF D9
+
+we receive
+
+...
+
+8D 81
+
+The decoder says
+
+"Wait...
+
+I never found
+
+FF D9."
+
+That immediately tells us
+
+the image is incomplete.
+
+So those two bytes become incredibly useful when debugging packet loss.
+
+Let's connect this to RTP
+
+Imagine we split SpongeBob into 100 RTP packets.
+
+Packet 1
+
+↓
+
+FF D8
+
+Packet 1 begins with
+
+FF D8
+
+Middle packets might contain
+
+8A
+
+44
+
+19
+
+2C
+
+AF
+
+33
+
+Nothing special.
+
+Just compressed image data.
+
+The very last RTP packet will end with
+
+FF D9
+
+When our decoder rebuilds the file, we'll immediately check:
+
+if reconstructed[:2] == b"\xFF\xD8":
+    print("Image starts correctly")
+
+if reconstructed[-2:] == b"\xFF\xD9":
+    print("Image ends correctly")
+
+If both checks pass, we've already got strong evidence that we've successfully reconstructed a valid JPEG—even before opening it.
+
+What have we actually learned?
+
+You might feel like we "just inspected a file," but we've actually learned a fundamental lesson in networking:
+
+Protocols communicate by embedding structured information into sequences of bytes.
+
+JPEG is a protocol for storing images.
+
+Ethernet is a protocol for framing data.
+
+IPv4 is a protocol for routing data.
+
+UDP is a protocol for transporting data.
+
+RTP is a protocol for streaming data.
+
+Each one is simply a carefully organized arrangement of bytes.
+
+That's why this project is called "Packets to Pictures." We're taking something that seems like a picture and learning to see it as the network sees it: a stream of structured bytes.
+
+Our next lesson
+
+The next script will be even more exciting.
+
+We'll create spongebob_hex_viewer.py.
+
+Instead of printing just the first 32 bytes, it will display the entire JPEG in the classic format used by tools like hexdump and Wireshark:
+
+00000000  FF D8 FF E0 00 10 4A 46 49 46 00 01 01 00 00 01  ....JFIF......
+00000010  00 01 00 00 FF E2 01 D8 49 43 43 5F 50 52 4F 46  ........ICC_PROF
+00000020  ...
+
+You'll learn how to read offsets, hexadecimal values, and ASCII text side by side. That skill is invaluable in packet analysis because Wireshark displays packet payloads in exactly that style. By mastering it on a JPEG first, reading Ethernet, IP, UDP, RTP, and application payloads in Wireshark will become much more intuitive.
+
+so it means that this "rb" is the tool that "converted our graphic to bytes inside this python environment". Right?
+
+That is an excellent question, and you're very close. The only thing I would change is one word:
+
+rb did not convert the graphic into bytes.
+
+Instead,
+
+rb told Python to read the file as bytes, because the file was already bytes.
+
+That difference is one of the most important concepts in programming and cybersecurity.
+
+Let's explore it carefully.
+
+Imagine you have a book
+
+Suppose you have a printed book on your desk.
+
+The book already exists.
+
+Now imagine I say:
+
+"Read the book."
+
+Did my instruction create the book?
+
+No.
+
+The book already existed.
+
+I simply told you how to read it.
+
+That's exactly what "rb" does.
+
+Before Python even starts
+
+Your file already exists on your SSD or hard drive.
+
+Inside the storage device, there are already bytes.
+
+Something like this:
+
+SSD
+
+↓
+
+FF D8 FF E0 00 10 4A 46 ...
+
+...
+
+FF D9
+
+Those bytes were written when the image was saved by a camera, an editor, or downloaded from the internet.
+
+Python didn't create them.
+
+What does "rb" actually mean?
+
+Look at this line:
+
+with open(filename, "rb") as image_file:
+
+The "rb" has two parts:
+
+r
+
+means
+
+Read
+
+Don't change the file.
+
+Don't write to it.
+
+Just read it.
+
+b
+
+means
+
+Binary mode
+
+Treat the contents as raw bytes.
+
+Don't try to interpret them as text.
+
+What happens internally?
+
+When Python reaches
+
+open(filename, "rb")
+
+it asks the operating system something like:
+
+Operating System,
+
+please open
+
+spongebob.jpg
+
+and give me its bytes.
+
+The operating system replies:
+
+Here are the bytes.
+
+FF D8 FF E0 ...
+
+...
+
+FF D9
+
+Python simply stores them in memory.
+
+Think of a warehouse
+
+Imagine a warehouse full of boxes.
+
+The warehouse already contains the boxes.
+
+You arrive carrying a clipboard.
+
+You say:
+
+"Please bring me Box #17."
+
+The warehouse worker brings it.
+
+Did you create the box?
+
+No.
+
+You only requested it.
+
+Likewise,
+
+open(...,"rb")
+
+requests the bytes that are already stored on disk.
+
+Then what does .read() do?
+
+This line
+
+jpeg_bytes = image_file.read()
+
+means
+
+"Copy every byte from the file into RAM."
+
+Notice the word copy.
+
+The original file is still sitting safely on your disk.
+
+Python now has another copy in memory.
+
+Think of it like this:
+
+Hard Drive
+
+↓
+
+spongebob.jpg
+
+↓
+
+109024 bytes
+
+↓
+
+Python reads
+
+↓
+
+RAM
+
+↓
+
+jpeg_bytes
+
+Now the same bytes exist in two places:
+
+on the disk (the original file),
+in RAM (inside your Python program).
+What if we used "r" instead?
+
+Suppose you wrote:
+
+open("spongebob.jpg", "r")
+
+Python would assume:
+
+"This must be a text file."
+
+It would try to decode the bytes as characters (typically UTF-8).
+
+But the beginning of your JPEG is:
+
+FF D8 FF E0 ...
+
+Those aren't valid UTF-8 text characters.
+
+You would likely get an error such as:
+
+UnicodeDecodeError
+
+because Python would be trying to read an image as if it were a text document.
+
+Here's another analogy
+
+Imagine someone hands you a suitcase.
+
+There are two ways you could treat it.
+
+Text mode
+"I'm expecting books."
+
+You open it looking for readable pages.
+
+Binary mode
+"I'm expecting objects."
+
+Don't interpret anything.
+
+Just give me everything exactly as it is.
+
+That is what "b" means.
+
+A cybersecurity example
+
+Imagine you later capture an RTP packet in Wireshark.
+
+The payload might contain:
+
+FF D8 FF E0 ...
+
+When our decoder reconstructs the image, we'll write something like:
+
+with open("recovered_spongebob.jpg", "wb") as f:
+    f.write(reconstructed_bytes)
+
+Notice the mode changed to:
+
+wb
+
+That means:
+
+w = Write
+b = Binary
+
+We're telling Python:
+
+"Don't treat this as text. Write these bytes exactly as they are."
+
+If we accidentally wrote the reconstructed image in text mode instead of binary mode, the resulting file would almost certainly be corrupted and image viewers would fail to open it.
+
+So, let's refine your statement
+
+You said:
+
+"So it means that this rb is the tool that converted our graphic to bytes inside this Python environment."
+
+I would refine it to this:
+
+"rb tells Python to open the file in binary mode so that Python reads the exact bytes already stored in the JPEG file, without trying to interpret them as text."
+
+The important idea is that the JPEG was already a sequence of bytes before Python ever opened it. Python didn't convert the picture into bytes—it simply asked the operating system to hand those bytes to the program exactly as they were stored.
+
+This distinction is fundamental in networking too. When Wireshark captures an Ethernet frame, it doesn't convert the frame into bytes; the frame already is bytes. Wireshark's job is to read those bytes, display them, and help us interpret their meaning—just as our Python script is doing with spongebob.jpg
